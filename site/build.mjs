@@ -176,6 +176,7 @@ function footer() {
   return `<footer class="site-foot">
   <p>Apache License 2.0.</p>
   <p><a href="${REPO}">github.com/ljagiello/gopower-z</a></p>
+  <p><a href="https://lukasz.jagiello.org">By Lukasz Jagiello</a> · <a href="https://lukasz.jagiello.org/projects/gopower-z">Project write-up</a></p>
 </footer>`;
 }
 
@@ -194,7 +195,10 @@ async function buildDoc(page) {
   const raw = await readFile(join(docsDir, page.file), "utf8");
   const $ = cheerio.load(raw, { decodeEntities: false });
 
-  const description = $('meta[name="description"]').attr("content") || "";
+  // Search engines show this under the title, and an empty one leaves them to
+  // guess, so a page without it fails the build.
+  const description = $('meta[name="description"]').attr("content")?.trim();
+  if (!description) throw new Error(`docs/${page.file} has no <meta name="description">`);
   const pageStyle = $("head style")
     .map((_, el) => `<style>${$(el).html()}</style>`)
     .get()
