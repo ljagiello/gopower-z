@@ -14,10 +14,16 @@ concurrency:
   cancel-in-progress: true
 
 # Runs on every pull request and every push to main:
-#   - go vet + go test (race detector) on Linux amd64/arm64 and macOS
+#   - go vet + go test (race detector) on Linux amd64/arm64
 #   - golangci-lint
 #   - fuzzing of every parser of untrusted meter / USB-PD data
 #   - actionlint (GitHub Actions workflow syntax and shellcheck)
+#
+# macOS is not tested here. GitHub's hosted macOS arm64 runners are short of
+# capacity, and a job no runner picks up is cancelled after 15 minutes, which
+# failed a required check and blocked merges
+# (https://github.com/orgs/community/discussions/211885). release.yml still
+# runs go test on macOS before it builds the darwin binaries.
 #
 # Changes that cannot affect the Go build (docs/, site/, *.md, Vercel config,
 # Dependabot config, CODEOWNERS, issue templates, LICENSE) skip all of the
@@ -67,7 +73,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest]
+        os: [ubuntu-latest, ubuntu-24.04-arm]
     runs-on: ${{ matrix.os }}
     env:
       RUN: ${{ needs.changes.outputs.code != 'false' }}
@@ -89,10 +95,6 @@ jobs:
       - name: Install libusb (Linux)
         if: env.RUN == 'true' && runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libusb-1.0-0-dev pkg-config
-
-      - name: Install libusb (macOS)
-        if: env.RUN == 'true' && runner.os == 'macOS'
-        run: brew install libusb pkgconf
 
       - name: gofmt
         if: env.RUN == 'true'
