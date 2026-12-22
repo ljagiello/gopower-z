@@ -69,3 +69,6 @@ to `main` that touches `docs/` or `site/`.
 ## License
 
 [Apache License 2.0](LICENSE).
+
+Created by [Lukasz Jagiello](https://lukasz.jagiello.org). Write-up:
+[lukasz.jagiello.org/projects/gopower-z](https://lukasz.jagiello.org/projects/gopower-z).
