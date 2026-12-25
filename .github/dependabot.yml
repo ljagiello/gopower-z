@@ -19,7 +19,7 @@ updates:
           - minor
           - patch
 
-  # The docs site build (site/package.json): cheerio, Pagefind and fonts.
+  # The docs site build (site/package.json): HTML parsing, Pagefind and fonts.
   - package-ecosystem: npm
     directory: /site
     schedule:
