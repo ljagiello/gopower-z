@@ -9,7 +9,10 @@
 import { readFile, writeFile, mkdir, rm, cp } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import * as cheerio from "cheerio";
+import { parse, parseFragment, serialize } from "parse5";
+import { adapter as treeAdapter } from "parse5-htmlparser2-tree-adapter";
+import { selectAll, selectOne } from "css-select";
+import { appendChild, removeElement, textContent } from "domutils";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const docsDir = join(here, "..", "docs");
@@ -63,6 +66,14 @@ function slugify(text, used) {
   for (let i = 2; used.has(id); i++) id = `${base}-${i}`;
   used.add(id);
   return id;
+}
+
+const innerHTML = (el) => serialize(el, { treeAdapter });
+
+function setInnerHTML(el, html) {
+  const fragment = parseFragment(el, html, { treeAdapter });
+  for (const child of [...el.children]) removeElement(child);
+  for (const child of [...fragment.children]) appendChild(el, child);
 }
 
 const icons = {
@@ -193,55 +204,42 @@ function pager(slug) {
 
 async function buildDoc(page) {
   const raw = await readFile(join(docsDir, page.file), "utf8");
-  const $ = cheerio.load(raw, { decodeEntities: false });
+  const doc = parse(raw, { treeAdapter });
 
   // Search engines show this under the title, and an empty one leaves them to
   // guess, so a page without it fails the build.
-  const description = $('meta[name="description"]').attr("content")?.trim();
+  const description = selectOne('meta[name="description"]', doc)?.attribs.content?.trim();
   if (!description) throw new Error(`docs/${page.file} has no <meta name="description">`);
-  const pageStyle = $("head style")
-    .map((_, el) => `<style>${$(el).html()}</style>`)
-    .get()
+  const pageStyle = selectAll("head style", doc)
+    .map((el) => `<style>${innerHTML(el)}</style>`)
     .join("\n");
-  const main = $("main").first();
+  const main = selectOne("main", doc);
+  if (!main) throw new Error(`docs/${page.file} has no <main>`);
 
   // The first <nav> in a page is its table of contents. Tag it so the shell
   // can hide it once the right-hand rail is on screen.
-  main.find("nav").first().addClass("page-toc");
+  const toc = selectOne("nav", main);
+  if (toc) toc.attribs.class = `${toc.attribs.class ?? ""} page-toc`.trim();
 
-  main.find("a[href]").each((_, a) => {
-    const el = $(a);
-    el.attr("href", cleanHref(el.attr("href")));
-  });
+  for (const a of selectAll("a[href]", main)) a.attribs.href = cleanHref(a.attribs.href);
 
   // Shell comments in code blocks render muted so the commands stand out.
   // Only plain-text blocks that are not JSON output are touched.
-  main.find("pre > code").each((_, el) => {
-    const code = $(el);
-    if (code.children().length || /^\s*[{[]/.test(code.text())) return;
-    const marked = code
-      .html()
+  for (const code of selectAll("pre > code", main)) {
+    if (selectOne("*", code) || /^\s*[{[]/.test(textContent(code))) continue;
+    const marked = innerHTML(code)
       .split("\n")
       .map((line) => line.replace(/(^|\s)(#(?![0-9a-fx]+;).*)$/i, '$1<span class="c">$2</span>'))
       .join("\n");
-    code.html(marked);
-  });
+    setInnerHTML(code, marked);
+  }
 
-  const used = new Set();
-  main.find("[id]").each((_, el) => used.add($(el).attr("id")));
-  main.find("h2, h3").each((_, el) => {
-    const h = $(el);
-    if (!h.attr("id")) h.attr("id", slugify(h.text(), used));
-  });
+  const used = new Set(selectAll("[id]", main).map((el) => el.attribs.id));
+  for (const h of selectAll("h2, h3", main)) h.attribs.id ||= slugify(textContent(h), used);
 
-  const h1 = main.find("h1").first().text().trim();
-  const rail = main
-    .find("h2")
-    .map((_, el) => {
-      const h = $(el);
-      return `<li><a href="#${esc(h.attr("id"))}">${esc(h.text().trim())}</a></li>`;
-    })
-    .get()
+  const h1 = textContent(selectOne("h1", main) ?? []).trim();
+  const rail = selectAll("h2", main)
+    .map((h) => `<li><a href="#${esc(h.attribs.id)}">${esc(textContent(h).trim())}</a></li>`)
     .join("");
 
   const title = `${h1 || page.label} | powerz`;
@@ -251,7 +249,7 @@ ${topbar()}
 <div class="layout">
 ${sidebar(page.slug)}
 <main class="doc" id="content" data-pagefind-body>
-${main.html()}
+${innerHTML(main)}
 ${pager(page.slug)}
 <p class="edit"><a href="${REPO}/blob/main/docs/${page.file}">View this page's source on GitHub</a></p>
 </main>
